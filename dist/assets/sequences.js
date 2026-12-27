@@ -2,8 +2,8 @@
 (function(){
   'use strict';
   const groups={tower:36,garden:24,'home-1':12,'home-2':12,'home-3':12,walk:14};
-  const base='assets/renders/';
-  const manifest=fetch(base+'manifest.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('pending');return r.json()}).then(m=>m.cameraPositions===110&&m.frames===220&&Object.keys(groups).every(k=>m.groups[k]===groups[k])).catch(()=>false);
+  const base=window.KhanAsset?window.KhanAsset('assets/renders/'):new URL('assets/renders/',document.baseURI).href;
+  const manifest=Promise.resolve(window.KhanRenderManifest).then(m=>!!m&&m.cameraPositions===110&&m.frames===220&&Object.keys(groups).every(k=>m.groups[k]===groups[k])).catch(()=>false);
   const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
   const path=(g,l,i)=>base+g+'-'+l+'-'+String(i).padStart(2,'0')+'.jpg';
   function load(src){return new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(src);img.onerror=reject;img.src=src})}

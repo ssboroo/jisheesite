@@ -1,0 +1,38 @@
+name: Publish KHAN Residence to GitHub Pages
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['dist/**', '.github/workflows/pages.yml']
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: khan-pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - name: Verify image assets
+        run: |
+          python3 - <<'PY'
+          import json,pathlib
+          root=pathlib.Path('dist/assets/renders')
+          manifest=json.loads((root/'manifest.json').read_text())
+          assert manifest['frames']==220
+          assert len(list(root.glob('*.jpg')))>=228
+          PY
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
