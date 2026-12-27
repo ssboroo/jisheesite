@@ -62,7 +62,7 @@ test('3D viewer, day/night, interior and camera controls', async ({ page }) => {
   await page.locator('#quality').selectOption('low');
   await page.locator('#reset').click();
   expect(errors).toEqual([]);
-  await page.screenshot({path:'test-results/khan-desktop.png',fullPage:true});
+  await page.screenshot({path:'test-results/khan-desktop.png',fullPage:false,timeout:30000});
 });
 
 test('mobile and WebGL/local library fallback',async({page})=>{
@@ -77,7 +77,7 @@ test('mobile and WebGL/local library fallback',async({page})=>{
   await page.locator('#filter-rooms').selectOption('3');
   await expect(page.locator('#catalog-count')).toContainText('12 байр');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
-  await page.screenshot({path:'test-results/khan-mobile-fallback.png',fullPage:true});
+  await page.screenshot({path:'test-results/khan-mobile-fallback.png',fullPage:false,timeout:30000});
 });
 
 test('reference-style chapters and rendered-sequence controls',async({page})=>{
@@ -97,7 +97,13 @@ test('reference-style chapters and rendered-sequence controls',async({page})=>{
   await expect(tower.locator('.frame-gold')).toBeVisible();
   await tower.locator('.frame-next').click();
   await expect(tower.locator('.frame-number')).toHaveText('2 / 36');
-  await tower.locator('.frame-light').fill('100');
+  await tower.locator('.frame-light').focus();
+  await tower.locator('.frame-light').press('End');
+  await expect(tower.locator('.frame-light')).toHaveValue('100');
+  await expect(tower.locator('.frame-night')).toHaveCSS('opacity','1');
+  await tower.getByRole('button',{name:'Орой',exact:true}).click();
+  await expect(tower.locator('.frame-night')).toHaveCSS('opacity','0');
+  await tower.getByRole('button',{name:'Шөнө',exact:true}).click();
   await expect(tower.locator('.frame-night')).toHaveCSS('opacity','1');
   const homes=page.locator('#homes');
   await homes.scrollIntoViewIfNeeded();
@@ -105,4 +111,21 @@ test('reference-style chapters and rendered-sequence controls',async({page})=>{
   await expect(homes.locator('.frame-number')).toHaveText('1 / 12');
   await expect(homes.locator('.frame-gold')).toHaveAttribute('src',/home-2-gold-00/);
   expect(errors).toEqual([]);
+});
+
+test('published Blender images load without mocked media',async({page})=>{
+  const fs=require('node:fs');
+  test.skip(!fs.existsSync('dist/assets/renders/manifest.json'),'Published renders not present in this commit');
+  await page.goto('/');
+  await expect(page.locator('#hero-render')).toBeVisible({timeout:30000});
+  await expect.poll(()=>page.locator('#hero-render').evaluate(img=>img.naturalWidth)).toBeGreaterThan(1000);
+  const tower=page.locator('#architecture');await tower.scrollIntoViewIfNeeded();
+  await expect(tower.locator('.frame-next')).toBeEnabled({timeout:30000});
+  await expect.poll(()=>tower.locator('.frame-gold').evaluate(img=>img.naturalWidth)).toBeGreaterThan(600);
+  await tower.locator('.frame-next').click();
+  await expect(tower.locator('.frame-gold')).toHaveAttribute('src',/tower-gold-01/);
+  await tower.getByRole('button',{name:'Шөнө',exact:true}).click();
+  await expect(tower.locator('.frame-night')).toHaveCSS('opacity','1');
+  await expect.poll(()=>tower.locator('.frame-night').evaluate(img=>img.naturalWidth)).toBeGreaterThan(600);
+  await page.screenshot({path:'test-results/khan-published-render.png',timeout:30000});
 });
