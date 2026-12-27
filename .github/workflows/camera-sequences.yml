@@ -1,0 +1,71 @@
+name: KHAN 110 camera poses
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/camera-sequences.yml'
+permissions:
+  contents: read
+concurrency:
+  group: khan-camera-sequences
+  cancel-in-progress: true
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender
+        run: sudo apt-get update -qq && sudo apt-get install -y blender
+      - name: Render camera shard
+        run: blender -b -t 4 --python-exit-code 1 -P tools/render_architecture.py -- --mode sequence --shards 12 --shard ${{ matrix.shard }} --output dist/assets/renders
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ matrix.shard }}
+          path: dist/assets/renders/*.jpg
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    runs-on: ubuntu-24.04
+    needs: render
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          merge-multiple: true
+          path: dist/assets/renders
+      - name: Verify all 220 JPEG files and manifest
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          root=pathlib.Path("dist/assets/renders")
+          groups={"tower":36,"garden":24,"home-1":12,"home-2":12,"home-3":12,"walk":14}
+          for name,count in groups.items():
+              for light in ("gold","night"):
+                  for i in range(count):
+                      p=root/f"{name}-{light}-{i:02d}.jpg"
+                      if not p.is_file() or p.stat().st_size<1024: raise RuntimeError(str(p))
+                      with p.open("rb") as f:
+                          if f.read(2)!=b"\xff\xd8": raise RuntimeError("Invalid JPEG: "+str(p))
+          (root/"manifest.json").write_text(json.dumps({"groups":groups,"cameraPositions":110,"lighting":["gold","night"],"frames":220},indent=2)+"\n")
+          PY
+      - name: Publish all original views atomically
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist/assets/renders
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Publish 220 original KHAN camera frames"
+          git pull --rebase origin main
+          git push origin HEAD:main
