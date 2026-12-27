@@ -9,10 +9,13 @@ from mathutils import Vector
 argv = sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else []
 p = argparse.ArgumentParser()
 p.add_argument("--output", default="dist/assets/renders")
-p.add_argument("--mode", choices=['stills','sequence','details'], default='stills')
+p.add_argument("--mode", choices=['stills','sequence','details','licensed-exterior'], default='stills')
+p.add_argument("--assets-dir", default="tools/real-assets")
 p.add_argument("--shard", type=int, default=0)
 p.add_argument("--shards", type=int, default=1)
 args = p.parse_args(argv)
+real_exterior = args.mode == 'licensed-exterior'
+asset_dir = os.path.abspath(args.assets_dir)
 out = os.path.abspath(args.output)
 os.makedirs(out, exist_ok=True)
 random.seed(428)
@@ -143,37 +146,105 @@ box("Ground", (0,0,-.25),(180,180,.35), grass)
 box("Paved courtyard", (0,0,.05),(29,32,.14),paving, .05)
 box("Garden green", (0,13.5,.12),(21,13,.1),grass)
 box("Approach green", (0,-13.7,.12),(28,8,.1),grass)
-slab("Tower podium",12.2,8.4,1.85,.34,.4,stone)
-slab("Podium bronze band",11.9,8,1.7,.59,.14,bright)
-for f in range(1,13):
-    z=.58+(f-.5)*1.02
-    w=9.35 if f>=11 else 10.35 if f>=9 else 11.25
-    d=6.30 if f>=11 else 7.05 if f>=9 else 7.55
-    slab(f"Bronze band {f}",w+.35,d+.35,1.78,z-.45,.13,bronze)
-    slab(f"Edge {f}",w+.43,d+.43,1.82,z-.37,.04,bright)
-    slab(f"Core {f}",w-.28,d-.28,1.48,z+.015,.76,dark)
-    pts=split_edges(outline(w,d,1.6))
-    batches=[[],[],[]]; frames=[]
-    for k,a in enumerate(pts):
-        b=pts[(k+1)%len(pts)]
-        v=2 if (k*13+f*7)%17<4 else 1 if (k+f)%6==0 else 0
-        batches[v].append((a,b))
-        frames.append(((a[0]-.008,a[1]),(a[0]+.008,a[1])))
-    for j,mat in enumerate([glass,glass2,warm]):
-        panel_batch(f"Glazing {f}-{j}",batches[j],z,mat)
-    panel_batch(f"Mullions {f}",frames,z,bronze,True)
-    if f in [5,9,11]:
-        slab(f"Terrace {f}",w+.65,d+.65,1.8,z+.51,.08,bronze)
-slab("Roof cap",9.8,6.7,1.65,12.96,.22,bronze)
-slab("Roof stone",8.85,5.9,1.4,13.12,.18,roofmat)
-slab("Penthouse",4.4,2.65,.62,13.45,.72,stone)
-slab("Penthouse cap",4.65,2.9,.73,13.87,.12,bronze)
-slab("Canopy",5.6,2.9,.72,1.63,.12,bright).location.y=-4.1
-for x in [-2.3,2.3]:
-    box("Entrance pillar",(x,-5,1.0),(.15,.15,1.24),bronze,.02)
-box("Entrance glazing",(0,-3.83,1.0),(3.1,.08,1.45),glass)
-for i in range(4):
-    box("Entrance frame",(-1.5+i, -3.89,1.0),(.04,.06,1.45),bright)
+if real_exterior:
+    # Import the licensed architectural mesh instead of drawing a primitive tower.
+    from mathutils import Matrix
+    before=set(scene.objects)
+    bpy.ops.import_scene.gltf(filepath=os.path.join(asset_dir,"building.glb"))
+    imported=list(set(scene.objects)-before)
+    meshes=[o for o in imported if o.type=="MESH"]
+    if not meshes: raise RuntimeError("GLB contains no mesh")
+    bpy.context.view_layer.update()
+    points=[o.matrix_world @ Vector(corner) for o in meshes for corner in o.bound_box]
+    lo=Vector(tuple(min(v[i] for v in points) for i in range(3)))
+    hi=Vector(tuple(max(v[i] for v in points) for i in range(3)))
+    dims=hi-lo
+    if not (dims.z>0 and dims.x>0 and dims.y>0): raise RuntimeError("Invalid GLB bounds")
+    # Keep the same site and camera coordinate system used by the 12-storey demo.
+    factor=13.8/dims.z
+    center=Vector(((lo.x+hi.x)/2,(lo.y+hi.y)/2,lo.z))
+    parent=bpy.data.objects.new("Licensed 12-storey residence",None)
+    scene.collection.objects.link(parent)
+    roots=[o for o in imported if o.parent not in imported]
+    for obj in roots:
+        world_matrix=obj.matrix_world.copy()
+        obj.parent=parent
+        obj.matrix_world=world_matrix
+    parent.matrix_world=Matrix.Scale(factor,4) @ Matrix.Translation(-center)
+    bpy.context.view_layer.update()
+    print("IMPORTED LICENSED GLB",len(meshes),"mesh objects;",sum(len(x.data.polygons) for x in meshes),"polygons; original dimensions:",tuple(dims),flush=True)
+    # Preserve authored base colour and textures. Refine identifiable glazing.
+    imported_materials=set(m for o in meshes for m in o.data.materials if m)
+    luminous=[]
+    for m in imported_materials:
+        m.use_nodes=True
+        bs=next((n for n in m.node_tree.nodes if n.type=="BSDF_PRINCIPLED"),None)
+        if not bs: continue
+        label=m.name.lower()
+        if any(x in label for x in ("glass","glaz","window")):
+            if not bs.inputs["Roughness"].is_linked:
+                bs.inputs["Roughness"].default_value=.18
+            if not bs.inputs["Metallic"].is_linked:
+                bs.inputs["Metallic"].default_value=.38
+            if "Emission Color" in bs.inputs and not bs.inputs["Emission Color"].is_linked:
+                bs.inputs["Emission Color"].default_value=(.48,.29,.13,1)
+                luminous.append(bs)
+        elif not bs.inputs["Roughness"].is_linked:
+            bs.inputs["Roughness"].default_value=max(.33,bs.inputs["Roughness"].default_value)
+    # Actual photographed pavement maps from Poly Haven, in world-space scale.
+    nodes=paving.node_tree.nodes;links=paving.node_tree.links
+    bs=next(n for n in nodes if n.type=="BSDF_PRINCIPLED")
+    coord=nodes.new("ShaderNodeTexCoord")
+    anchor=bpy.data.objects.new("PBR world coordinate reference",None);scene.collection.objects.link(anchor)
+    coord.object=anchor
+    mapping=nodes.new("ShaderNodeMapping")
+    mapping.inputs["Scale"].default_value=(1.65,1.65,1.65)
+    links.new(coord.outputs["Object"],mapping.inputs["Vector"])
+    for fname,slot,space in [("pavement-color.jpg","Base Color","sRGB"),("pavement-rough.jpg","Roughness","Non-Color"),("pavement-normal.jpg","Normal","Non-Color")]:
+        tex=nodes.new("ShaderNodeTexImage")
+        tex.image=bpy.data.images.load(os.path.join(asset_dir,fname),check_existing=True)
+        tex.image.colorspace_settings.name=space
+        tex.projection="BOX";tex.projection_blend=.12
+        links.new(mapping.outputs["Vector"],tex.inputs["Vector"])
+        if slot=="Normal":
+            normal=nodes.new("ShaderNodeNormalMap")
+            normal.inputs["Strength"].default_value=.27
+            links.new(tex.outputs["Color"],normal.inputs["Color"])
+            links.new(normal.outputs["Normal"],bs.inputs["Normal"])
+        else: links.new(tex.outputs["Color"],bs.inputs[slot])
+else:
+    slab("Tower podium",12.2,8.4,1.85,.34,.4,stone)
+    slab("Podium bronze band",11.9,8,1.7,.59,.14,bright)
+    for f in range(1,13):
+        z=.58+(f-.5)*1.02
+        w=9.35 if f>=11 else 10.35 if f>=9 else 11.25
+        d=6.30 if f>=11 else 7.05 if f>=9 else 7.55
+        slab(f"Bronze band {f}",w+.35,d+.35,1.78,z-.45,.13,bronze)
+        slab(f"Edge {f}",w+.43,d+.43,1.82,z-.37,.04,bright)
+        slab(f"Core {f}",w-.28,d-.28,1.48,z+.015,.76,dark)
+        pts=split_edges(outline(w,d,1.6))
+        batches=[[],[],[]]; frames=[]
+        for k,a in enumerate(pts):
+            b=pts[(k+1)%len(pts)]
+            v=2 if (k*13+f*7)%17<4 else 1 if (k+f)%6==0 else 0
+            batches[v].append((a,b))
+            frames.append(((a[0]-.008,a[1]),(a[0]+.008,a[1])))
+        for j,mat in enumerate([glass,glass2,warm]):
+            panel_batch(f"Glazing {f}-{j}",batches[j],z,mat)
+        panel_batch(f"Mullions {f}",frames,z,bronze,True)
+        if f in [5,9,11]:
+            slab(f"Terrace {f}",w+.65,d+.65,1.8,z+.51,.08,bronze)
+    slab("Roof cap",9.8,6.7,1.65,12.96,.22,bronze)
+    slab("Roof stone",8.85,5.9,1.4,13.12,.18,roofmat)
+    slab("Penthouse",4.4,2.65,.62,13.45,.72,stone)
+    slab("Penthouse cap",4.65,2.9,.73,13.87,.12,bronze)
+    slab("Canopy",5.6,2.9,.72,1.63,.12,bright).location.y=-4.1
+    for x in [-2.3,2.3]:
+        box("Entrance pillar",(x,-5,1.0),(.15,.15,1.24),bronze,.02)
+    box("Entrance glazing",(0,-3.83,1.0),(3.1,.08,1.45),glass)
+    for i in range(4):
+        box("Entrance frame",(-1.5+i, -3.89,1.0),(.04,.06,1.45),bright)
+    
 
 def cylinder(name,loc,r,depth,mat):
     bpy.ops.mesh.primitive_cylinder_add(vertices=48,radius=r,depth=depth,location=loc)
@@ -245,6 +316,13 @@ sky.sky_type="NISHITA";sky.sun_elevation=math.radians(7);sky.sun_rotation=math.r
 sky.air_density=1.0;sky.dust_density=1.6;sky.ozone_density=1.0
 bg.inputs["Strength"].default_value=.45
 world.node_tree.links.new(sky.outputs["Color"],bg.inputs["Color"]);world.node_tree.links.new(bg.outputs[0],outnode.inputs[0])
+if real_exterior:
+    env=nodes.new("ShaderNodeTexEnvironment")
+    env.image=bpy.data.images.load(os.path.join(asset_dir,"sunset.hdr"),check_existing=True)
+    world.node_tree.links.new(env.outputs["Color"],bg.inputs["Color"])
+    scene.cycles.max_bounces=8
+    scene.cycles.glossy_bounces=4
+    scene.cycles.transparent_max_bounces=8
 sun=bpy.data.lights.new("Low warm sun","SUN");sun.energy=2.3;sun.angle=math.radians(4);sun.color=(1,.68,.40)
 sunobj=bpy.data.objects.new("Golden sun",sun);scene.collection.objects.link(sunobj);sunobj.rotation_euler=(math.radians(75),math.radians(-20),math.radians(-55))
 fill=bpy.data.lights.new("Soft skylight","AREA");fill.energy=1050;fill.shape="DISK";fill.size=18;fill.color=(.66,.77,1)
@@ -267,6 +345,10 @@ def illumination(night=False):
     sun.energy=.20 if night else 2.3
     fill.energy=420 if night else 1050
     warm.node_tree.nodes.get("Principled BSDF").inputs["Emission Strength"].default_value=1.55 if night else .36
+    if real_exterior:
+        bg.inputs["Strength"].default_value=.12 if night else .65
+        sun.energy=.08 if night else 1.3
+        for bs in luminous: bs.inputs["Emission Strength"].default_value=.65 if night else .035
 
 def arc(i,n,r,center=(0,0),height=7.8,offset=.38):
     a=offset+math.tau*i/n
@@ -358,6 +440,24 @@ if args.mode=="stills":
         illumination(False)
         render("plan-"+str(k),(0,-.01,15),(0,0,0),(1000,1000),0,43)
     restore_exterior()
+elif args.mode=="licensed-exterior":
+    # Publish only after all exterior images share the same licensed mesh.
+    tasks=[]
+    for i in range(36):
+        for night in [False,True]: tasks.append(("tower-"+("night" if night else "gold")+"-"+f"{i:02d}",arc(i,36,27,height=8.3),(0,0,6.2),(1280,800),0,38,night))
+    for i in range(24):
+        a=-.65+1.3*i/23
+        for night in [False,True]: tasks.append(("garden-"+("night" if night else "gold")+"-"+f"{i:02d}",(math.sin(a)*20,math.cos(a)*20,4.6),(0,7,4.3),(1280,800),0,37,night))
+    for i in range(14):
+        for night in [False,True]: tasks.append(("walk-"+("night" if night else "gold")+"-"+f"{i:02d}",(1.1,22-15*i/13,1.95),(0,0,2.3),(1280,800),0,32,night))
+    tasks += [("hero",(15,-27,8.6),(0,-.8,6.3),(1920,1200),-.16,38,False),("night",(15,-27,8.6),(0,-.8,6.3),(1920,1200),-.16,38,True),("architecture",(13,-19,9.5),(0,0,7.3),(1200,1500),0,48,False),("garden",(4,22,3.6),(0,1.5,5.3),(1200,1500),0,35,False),("hall",(1,16,2.1),(0,1,2.8),(1600,1000),0,32,True)]
+    assert len(tasks)==153
+    for i,(name,loc,target,dims,shift,lens,night) in enumerate(tasks):
+        if i%args.shards!=args.shard: continue
+        scene.cycles.samples=64 if name in ["hero","night","architecture","garden","hall"] else 32
+        scene.cycles.adaptive_threshold=.045 if scene.cycles.samples==64 else .06
+        illumination(night)
+        render(name,loc,target,dims,shift,lens)
 elif args.mode=="sequence":
     # 110 distinct camera positions, each in golden hour and night.
     # 36 tower + 24 garden + 36 home + 14 walk = 110 positions.

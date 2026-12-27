@@ -1,0 +1,85 @@
+name: Licensed architectural model renders
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/licensed-exterior.yml'
+permissions:
+  contents: read
+concurrency:
+  group: khan-licensed-exterior
+  cancel-in-progress: true
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate render scripts
+        run: python3 -m py_compile tools/render_architecture.py tools/fetch_real_assets.py
+      - name: Fetch verified CC0 model, HDRI and textures
+        run: python3 tools/fetch_real_assets.py
+      - name: Install Blender
+        run: sudo apt-get update -qq && sudo apt-get install -y blender
+      - name: Render licensed exterior
+        run: blender -b -t 4 --python-exit-code 1 -P tools/render_architecture.py -- --mode licensed-exterior --shards 12 --shard ${{ matrix.shard }} --output rendered
+      - uses: actions/upload-artifact@v4
+        with:
+          name: real-exterior-${{ matrix.shard }}
+          path: rendered/*.jpg
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: matrix.shard == 0
+        with:
+          name: licensed-source-model
+          path: |
+            tools/real-assets/building.glb
+            tools/real-assets/sources.json
+  publish:
+    needs: render
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: real-exterior-*
+          merge-multiple: true
+          path: rendered
+      - uses: actions/download-artifact@v4
+        with:
+          name: licensed-source-model
+          path: dist/assets/models
+      - name: Verify all exterior frames and publish atomically
+        run: |
+          python3 - <<'PY'
+          import pathlib,shutil,json
+          source=pathlib.Path('rendered')
+          dest=pathlib.Path('dist/assets/renders')
+          names=[f"{group}-{light}-{i:02d}.jpg" for group,count in [('tower',36),('garden',24),('walk',14)] for light in ('gold','night') for i in range(count)]
+          names += [n+'.jpg' for n in ('hero','night','architecture','garden','hall')]
+          assert len(names)==153
+          for name in names:
+              p=source/name
+              assert p.is_file() and p.stat().st_size>1024,name
+              with p.open('rb') as f: assert f.read(2)==b"\xff\xd8",name
+          assert len(list(source.glob('*.jpg')))==153
+          for name in names: shutil.copy2(source/name,dest/name)
+          (dest/'exterior-source.json').write_text(json.dumps({"model":"Innerscene CC0 12-storey generic model","cameraPositions":74,"frames":148,"stills":5,"lighting":["gold","night"],"materials":"Poly Haven CC0"},indent=2)+"\n")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist/assets/renders dist/assets/models
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Publish verified CC0 architectural mesh and 153 consistent exterior renders"
+          git pull --rebase origin main
+          git push origin HEAD:main
