@@ -58,9 +58,9 @@ test('3D viewer, day/night, interior and camera controls', async ({ page }) => {
   await page.screenshot({path:'test-results/khan-desktop.png',fullPage:true});
 });
 
-test('mobile and WebGL/CDN fallback',async({page})=>{
+test('mobile and WebGL/local library fallback',async({page})=>{
   await page.setViewportSize({width:390,height:844});
-  await page.route('**/three@*/build/three.min.js',route=>route.abort());
+  await page.route('**/assets/vendor/three.min.js',route=>route.abort());
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-render-ready','fallback');
   await expect(page.locator('#fallback')).toBeVisible();
