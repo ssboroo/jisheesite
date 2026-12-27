@@ -1,0 +1,76 @@
+name: KHAN room and material close-ups
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/detail-renders.yml'
+permissions:
+  contents: read
+concurrency:
+  group: khan-detail-renders
+  cancel-in-progress: true
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        shard: [0,1,2,3,4,5]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender
+        run: sudo apt-get update -qq && sudo apt-get install -y blender
+      - name: Render room and material shard
+        run: blender -b -t 4 --python-exit-code 1 -P tools/render_architecture.py -- --mode details --shards 6 --shard ${{ matrix.shard }} --output dist/assets/renders
+      - uses: actions/upload-artifact@v4
+        with:
+          name: details-${{ matrix.shard }}
+          path: dist/assets/renders/*.jpg
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    needs: render
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: details-*
+          merge-multiple: true
+          path: dist/assets/renders
+      - name: Verify original room and material images
+        run: |
+          python3 - <<'PY'
+          import pathlib,json
+          root=pathlib.Path("dist/assets/renders")
+          names=[]
+          for k in (1,2,3):
+              keys=["living","kitchen","primary"]+(["second"] if k>=2 else [])+(["third"] if k==3 else [])+["terrace","bath"]+(["spa"] if k==3 else [])
+              for key in keys:
+                  for light in ("gold","night"):
+                      for angle in (0,1):
+                          names.append(f"room-{k}-{key}-{light}-{angle}.jpg")
+          assert len(names)==76
+          names += ["material-"+k+".jpg" for k in ("bronze","marble","limestone","wood")]
+          for name in names:
+              p=root/name
+              assert p.is_file() and p.stat().st_size>1024,name
+              with p.open("rb") as f: assert f.read(2)==b"\xff\xd8",name
+          (root/"details.json").write_text(json.dumps({"roomFrames":76,"materials":4},indent=2)+"\n")
+          PY
+      - name: Publish room images
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist/assets/renders/room-*.jpg dist/assets/renders/material-*.jpg dist/assets/renders/details.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Publish 80 original room and material close-ups"
+          git pull --rebase origin main
+          git push origin HEAD:main

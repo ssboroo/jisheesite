@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
     paths:
-      - 'tools/render_architecture.py'
       - '.github/workflows/architectural-renders.yml'
 permissions:
   contents: write

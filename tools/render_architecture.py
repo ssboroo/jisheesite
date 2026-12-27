@@ -9,7 +9,7 @@ from mathutils import Vector
 argv = sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else []
 p = argparse.ArgumentParser()
 p.add_argument("--output", default="dist/assets/renders")
-p.add_argument("--mode", choices=['stills','sequence'], default='stills')
+p.add_argument("--mode", choices=['stills','sequence','details'], default='stills')
 p.add_argument("--shard", type=int, default=0)
 p.add_argument("--shards", type=int, default=1)
 args = p.parse_args(argv)
@@ -358,7 +358,7 @@ if args.mode=="stills":
         illumination(False)
         render("plan-"+str(k),(0,-.01,15),(0,0,0),(1000,1000),0,43)
     restore_exterior()
-else:
+elif args.mode=="sequence":
     # 110 distinct camera positions, each in golden hour and night.
     # 36 tower + 24 garden + 36 home + 14 walk = 110 positions.
     tasks=[]
@@ -385,5 +385,55 @@ else:
         for night in [False,True]:
             illumination(night)
             render(group+"-"+("night" if night else "gold")+"-"+f"{i:02d}",loc,look,(960,600),0,lens)
+    restore_exterior()
+else:
+    # Detailed original room views. Each camera has a second position and two
+    # lighting states. Material images are original close-up renders.
+    scene.cycles.samples=40
+    scene.cycles.adaptive_threshold=.045
+    jobs=[]
+    for kind in [1,2,3]:
+        keys=["living","kitchen","primary"]+(["second"] if kind>=2 else [])+(["third"] if kind==3 else [])+["terrace","bath"]+(["spa"] if kind==3 else [])
+        for key in keys:
+            for angle in [0,1]:
+                for night in [False,True]:
+                    jobs.append((kind,key,angle,night))
+    assert len(jobs)==76
+    current=0
+    for ix,(kind,key,angle,night) in enumerate(jobs):
+        if ix % args.shards != args.shard: continue
+        if current!=kind:
+            apartment(kind)
+            current=kind
+        w,d=[(7.2,6.3),(9.0,7.4),(11.2,8.5)][kind-1]
+        if key=="living":
+            target=(-w*.21,-d*.28,.35)
+        elif key=="kitchen":
+            target=(w/2-.53,-d*.25,.72)
+        elif key in ["primary","second","third"]:
+            j=["primary","second","third"].index(key)
+            target=(-w/2+(w-1.65)/kind*(j+.5),d/2-1.18,.45)
+        elif key=="terrace":
+            target=(-w/2+.5,-d/2+.35,.42)
+        elif key=="bath":
+            target=(w/2-.56,d/2-1.05,.45)
+        else:
+            target=(w*.24,d*.12,.42)
+        tx,ty,tz=target
+        # Elevated architectural detail cameras stay clear of cutaway walls.
+        dx,dy=(2.8,-3.6) if angle==0 else (-2.8,-3.2)
+        if key in ["kitchen","bath"]: dx=-2.9 if angle==0 else -1.4
+        if key=="terrace": dx=2.8 if angle==0 else 3.1;dy=-2.8 if angle==0 else 1.2
+        loc=(tx+dx,ty+dy,3.8 if key!="living" else 3.35)
+        illumination(night)
+        render("room-"+str(kind)+"-"+key+"-"+("night" if night else "gold")+"-"+str(angle),loc,target,(1280,800),0,49)
+    if args.shard==0:
+        restore_exterior()
+        illumination(False)
+        render("material-bronze",(10,-12,4.5),(4.9,-3.4,4.6),(900,1200),0,82)
+        render("material-marble",(5,-7,2.1),(1.95,-4.1,1.0),(900,1200),0,70)
+        apartment(3)
+        render("material-limestone",(-.5,-6,2.8),(-2.35,-2.4,.22),(900,1200),0,65)
+        render("material-wood",(-4.8,1.0,3.1),(-4.0,3.3,.55),(900,1200),0,70)
     restore_exterior()
 print("Generated original KHAN architecture renders:", out, flush=True)
