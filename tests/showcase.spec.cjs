@@ -64,3 +64,17 @@ test('mobile full-screen chapters and dialog controls',async({page})=>{
   await page.locator('#room-dialog [data-close]').click();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
 });
+
+test('mobile menu, optimized images and shareable apartment links',async({page})=>{
+  await page.setViewportSize({width:390,height:844});await page.emulateMedia({reducedMotion:'reduce'});
+  await page.goto('/?floor=3&home=1#homes');
+  await expect(page.locator('#home-name')).toHaveText('Саруул');
+  await expect(page.locator('#home-info')).toContainText('3 ·');
+  await expect(page.locator('#home-stage')).toHaveAttribute('data-media-key',/home-1:/,{timeout:30000});
+  await expect.poll(()=>page.locator('#home-stage .fallback-day').evaluate(img=>img.naturalWidth)).toBeGreaterThan(600);
+  await page.locator('#mobile-menu-open').click();
+  await expect(page.locator('#mobile-menu-dialog')).toBeVisible();
+  await page.locator('#mobile-menu-dialog [data-jump="plans"]').click();
+  await expect(page.locator('#mobile-menu-dialog')).not.toBeVisible();
+  await expect(page.locator('#plans')).toBeInViewport();
+});

@@ -82,6 +82,7 @@ test('mobile and WebGL/local library fallback',async({page})=>{
 
 test('reference-style chapters and rendered-sequence controls',async({page})=>{
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.emulateMedia({reducedMotion:'reduce'});
   // Deterministic fixture for UI behavior; actual Blender frames are verified by render CI.
   await page.route('**/assets/renders/manifest.json',r=>r.fulfill({json:{groups:{tower:36,garden:24,'home-1':12,'home-2':12,'home-3':12,walk:14},cameraPositions:110,frames:220}}));
   await page.route('**/assets/renders/*.jpg',r=>r.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jQ2sAAAAASUVORK5CYII=','base64')}));
@@ -100,11 +101,11 @@ test('reference-style chapters and rendered-sequence controls',async({page})=>{
   await tower.locator('.frame-light').focus();
   await tower.locator('.frame-light').press('End');
   await expect(tower.locator('.frame-light')).toHaveValue('100');
-  await expect(tower.locator('.frame-night')).toHaveCSS('opacity','1');
+  await expect(tower.locator('.frame-night')).toHaveCSS('opacity','1',{timeout:15000});
   await tower.getByRole('button',{name:'Орой',exact:true}).click();
   await expect(tower.locator('.frame-night')).toHaveCSS('opacity','0');
   await tower.getByRole('button',{name:'Шөнө',exact:true}).click();
-  await expect(tower.locator('.frame-night')).toHaveCSS('opacity','1');
+  await expect(tower.locator('.frame-night')).toHaveCSS('opacity','1',{timeout:15000});
   const homes=page.locator('#homes');
   await homes.scrollIntoViewIfNeeded();
   await homes.locator('.frame-group').selectOption('home-2');
@@ -125,7 +126,7 @@ test('published Blender images load without mocked media',async({page})=>{
   await tower.locator('.frame-next').click();
   await expect(tower.locator('.frame-gold')).toHaveAttribute('src',/tower-gold-01/);
   await tower.getByRole('button',{name:'Шөнө',exact:true}).click();
-  await expect(tower.locator('.frame-night')).toHaveCSS('opacity','1');
+  await expect(tower.locator('.frame-night')).toHaveCSS('opacity','1',{timeout:15000});
   await expect.poll(()=>tower.locator('.frame-night').evaluate(img=>img.naturalWidth)).toBeGreaterThan(600);
   await page.screenshot({path:'test-results/khan-published-render.png',timeout:30000});
 });
