@@ -6,6 +6,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: khan-browser-qa-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   browser:
     runs-on: ubuntu-24.04
@@ -18,7 +21,8 @@ jobs:
       - name: Syntax check
         run: |
           node --check dist/assets/motion.js
-          node -e "const fs=require('fs');const s=fs.readFileSync('dist/index.html','utf8');fs.writeFileSync('/tmp/khan-inline.js',s.slice(s.indexOf('<script>')+8,s.lastIndexOf('</script>')))"
+          node --check dist/assets/sequences.js
+          node -e "const fs=require('fs');const s=fs.readFileSync('dist/index.html','utf8');fs.writeFileSync('/tmp/khan-inline.js',s.slice(s.indexOf('<script>')+8,s.indexOf('</script>',s.indexOf('<script>'))))"
           node --check /tmp/khan-inline.js
       - run: npm install --no-audit --no-fund
       - run: npx playwright install --with-deps chromium

@@ -79,3 +79,30 @@ test('mobile and WebGL/local library fallback',async({page})=>{
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
   await page.screenshot({path:'test-results/khan-mobile-fallback.png',fullPage:true});
 });
+
+test('reference-style chapters and rendered-sequence controls',async({page})=>{
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  // Deterministic fixture for UI behavior; actual Blender frames are verified by render CI.
+  await page.route('**/assets/renders/manifest.json',r=>r.fulfill({json:{groups:{tower:36,garden:24,'home-1':12,'home-2':12,'home-3':12,walk:14},cameraPositions:110,frames:220}}));
+  await page.route('**/assets/renders/*.jpg',r=>r.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jQ2sAAAAASUVORK5CYII=','base64')}));
+  await page.goto('/');
+  await expect(page.locator('[data-sequence]')).toHaveCount(4);
+  await expect(page.locator('#floor-preview-buttons button')).toHaveCount(12);
+  await expect(page.locator('#plan-grid .plan-card')).toHaveCount(3);
+  await page.locator('#floor-preview-filter').selectOption('1');
+  await expect(page.locator('#floor-preview-list button')).toHaveCount(1);
+  const tower=page.locator('#architecture');
+  await tower.scrollIntoViewIfNeeded();
+  await expect(tower.locator('.frame-next')).toBeEnabled();
+  await expect(tower.locator('.frame-gold')).toBeVisible();
+  await tower.locator('.frame-next').click();
+  await expect(tower.locator('.frame-number')).toHaveText('2 / 36');
+  await tower.locator('.frame-light').fill('100');
+  await expect(tower.locator('.frame-night')).toHaveCSS('opacity','1');
+  const homes=page.locator('#homes');
+  await homes.scrollIntoViewIfNeeded();
+  await homes.locator('.frame-group').selectOption('home-2');
+  await expect(homes.locator('.frame-number')).toHaveText('1 / 12');
+  await expect(homes.locator('.frame-gold')).toHaveAttribute('src',/home-2-gold-00/);
+  expect(errors).toEqual([]);
+});
