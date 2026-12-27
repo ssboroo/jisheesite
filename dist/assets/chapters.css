@@ -1,0 +1,28 @@
+/* Full-bleed architectural chapters and rendered camera interactions */
+.render-chapter{position:relative;background:#211b1a;border-bottom:1px solid var(--line);padding:clamp(55px,8vw,115px) 6vw}
+.render-chapter h2{font:400 clamp(42px,6vw,92px)/1 Georgia,serif;letter-spacing:-.05em;margin:14px 0 20px}
+.render-chapter p{max-width:520px;color:var(--muted);font-size:16px;line-height:1.75}
+.render-chapter .chapter-head{display:grid;grid-template-columns:1.2fr .8fr;align-items:end;gap:30px;margin:0 0 32px}
+.frame-viewer{border:1px solid var(--line);background:#1b1716}
+.frame-stage{position:relative;aspect-ratio:16/10;overflow:hidden;touch-action:pan-y;background:radial-gradient(ellipse at 65% 25%,#87664c,#352b29 62%,#211b1a);cursor:ew-resize;isolation:isolate}
+.frame-stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.frame-stage .frame-night{opacity:0;transition:opacity .13s linear}
+.frame-placeholder{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:#e4c29d;font:400 clamp(20px,4vw,42px) Georgia,serif}
+.frame-controls{display:grid;grid-template-columns:auto minmax(100px,1fr) auto minmax(110px,.75fr);gap:12px;padding:15px;align-items:center}
+.frame-controls button{border-radius:99px;padding:8px 12px}.frame-controls label{display:grid;gap:5px;font-size:11px;color:var(--muted)}
+.frame-status{font-size:12px;padding:0 15px 12px;color:var(--muted);min-height:1em}
+.frame-number{font-size:11px;color:var(--gold);white-space:nowrap}.frame-header{display:flex;justify-content:space-between;align-items:center;padding:12px 15px;color:var(--muted);font-size:11px;letter-spacing:.10em;gap:10px}
+.frame-header select,.floor-preview select{background:#29221f;color:#f5ede1;border:1px solid var(--line);padding:8px;max-width:100%}
+.frame-actions{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:16px}
+.frame-actions button,.frame-actions a,.floor-preview button,.plan-card button{border-radius:99px;padding:10px 16px}
+.floor-preview{display:grid;grid-template-columns:1fr 1fr;gap:30px;border:1px solid var(--line);padding:28px;background:var(--panel);align-items:center}
+.floor-preview .floor-visual{display:flex;flex-direction:column;gap:4px;max-width:320px;margin:auto;width:100%}
+.floor-preview .floor-visual button{border:1px solid #bd8d6240;background:linear-gradient(90deg,#49382e,#9b6b46 6%,#33444a 20%,#5e6e70 55%,#a8754a 94%,#47362b);color:#fff4e1;padding:7px;min-height:32px;border-radius:20px;font-size:12px;text-shadow:0 1px 3px #000}
+.floor-preview .floor-visual button[aria-pressed=true]{border:2px solid #ffe1a3;color:#fff;background:linear-gradient(90deg,#997044,#c59c6d,#514f49,#c59c6d)}
+.floor-preview .floor-visual button:disabled{opacity:.22;cursor:not-allowed}
+.floor-preview .floor-visual button:nth-child(-n+2){width:80%;margin:0 auto}
+.floor-preview .floor-visual button:nth-child(3),.floor-preview .floor-visual button:nth-child(4){width:90%;margin:0 auto}
+.floor-preview h3{font:400 34px Georgia,serif;margin:8px 0}.floor-preview p{font-size:14px}.floor-preview-list{display:grid;gap:8px;margin:16px 0}.floor-preview-list button{border-radius:3px;text-align:left;font-size:13px}
+.plan-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.plan-card{padding:18px;background:var(--panel);border:1px solid var(--line)}.plan-card h3{font:400 29px Georgia,serif;margin:15px 0}.plan-card svg,.plan-card img{width:100%;aspect-ratio:1;display:block;object-fit:contain;background:#181513}.plan-card dl{font-size:13px}.plan-card dl div{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:8px 0}.plan-card dd{margin:0;color:var(--gold)}.night-finale{position:relative;min-height:65svh;display:grid;place-items:center;text-align:center;isolation:isolate;padding:70px 6vw;background:#211b1a}.night-finale img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}.night-finale:after{content:'';position:absolute;inset:0;background:linear-gradient(#241a1840,#1c1715a0);z-index:-1}.night-finale h2{font:400 clamp(38px,6vw,88px)/1 Georgia,serif;max-width:850px;letter-spacing:-.04em;color:#fff1df}.night-finale p{color:#e7d0ba;max-width:600px;margin:0 auto 24px}.night-finale a,.night-finale button{display:inline-block;border-radius:99px;padding:12px 20px;margin:4px}
+@media(max-width:850px){.render-chapter .chapter-head,.floor-preview{grid-template-columns:1fr}.frame-controls{grid-template-columns:auto 1fr auto}.frame-controls .light-control{grid-column:1/-1}.plan-grid{grid-template-columns:1fr}.plan-card img,.plan-card svg{max-height:420px}.frame-stage{aspect-ratio:4/3}.floor-preview{padding:18px}}
+@media(max-width:480px){.frame-controls{padding:10px;gap:7px}.frame-controls button{font-size:11px}.frame-header{letter-spacing:0;font-size:10px}.frame-stage{aspect-ratio:4/5}.frame-stage img{object-fit:contain}.render-chapter p{font-size:14px}}
