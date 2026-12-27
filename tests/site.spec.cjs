@@ -3,7 +3,7 @@ const { test, expect } = require('@playwright/test');
 
 test('catalogue, filters, comparison, saved apartment, finance and demo inquiry', async ({ page }) => {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
-  await page.goto('/');
+  await page.goto('/explore.html');
   await expect(page.locator('#catalog-count')).toContainText('36 байр');
   await expect(page.locator('#hero-choose')).toBeVisible();
   await expect(page.locator('#experience')).not.toHaveClass(/is-exploring/);
@@ -42,7 +42,7 @@ test('catalogue, filters, comparison, saved apartment, finance and demo inquiry'
 
 test('3D viewer, day/night, interior and camera controls', async ({ page }) => {
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto('/');
+  await page.goto('/explore.html');
   await expect(page.locator('html')).toHaveAttribute('data-render-ready','webgl',{timeout:30000});
   await expect(page.locator('#stage canvas')).toBeVisible();
   await page.screenshot({path:'test-results/khan-cinematic-hero.png'});
@@ -68,7 +68,7 @@ test('3D viewer, day/night, interior and camera controls', async ({ page }) => {
 test('mobile and WebGL/local library fallback',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await page.route('**/assets/vendor/three.min.js',route=>route.abort());
-  await page.goto('/');
+  await page.goto('/explore.html');
   await expect(page.locator('html')).toHaveAttribute('data-render-ready','fallback');
   await expect(page.locator('#fallback')).toBeVisible();
   await page.locator('#hero-choose').click();
@@ -85,7 +85,7 @@ test('reference-style chapters and rendered-sequence controls',async({page})=>{
   // Deterministic fixture for UI behavior; actual Blender frames are verified by render CI.
   await page.route('**/assets/renders/manifest.json',r=>r.fulfill({json:{groups:{tower:36,garden:24,'home-1':12,'home-2':12,'home-3':12,walk:14},cameraPositions:110,frames:220}}));
   await page.route('**/assets/renders/*.jpg',r=>r.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jQ2sAAAAASUVORK5CYII=','base64')}));
-  await page.goto('/');
+  await page.goto('/explore.html');
   await expect(page.locator('[data-sequence]')).toHaveCount(4);
   await expect(page.locator('#floor-preview-buttons button')).toHaveCount(12);
   await expect(page.locator('#plan-grid .plan-card')).toHaveCount(3);
@@ -116,7 +116,7 @@ test('reference-style chapters and rendered-sequence controls',async({page})=>{
 test('published Blender images load without mocked media',async({page})=>{
   const fs=require('node:fs');
   test.skip(!fs.existsSync('dist/assets/renders/manifest.json'),'Published renders not present in this commit');
-  await page.goto('/');
+  await page.goto('/explore.html');
   await expect(page.locator('#hero-render')).toBeVisible({timeout:30000});
   await expect.poll(()=>page.locator('#hero-render').evaluate(img=>img.naturalWidth)).toBeGreaterThan(1000);
   const tower=page.locator('#architecture');await tower.scrollIntoViewIfNeeded();
