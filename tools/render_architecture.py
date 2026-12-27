@@ -9,6 +9,9 @@ from mathutils import Vector
 argv = sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else []
 p = argparse.ArgumentParser()
 p.add_argument("--output", default="dist/assets/renders")
+p.add_argument("--mode", choices=['stills','sequence'], default='stills')
+p.add_argument("--shard", type=int, default=0)
+p.add_argument("--shards", type=int, default=1)
 args = p.parse_args(argv)
 out = os.path.abspath(args.output)
 os.makedirs(out, exist_ok=True)
@@ -20,8 +23,11 @@ for mat in list(bpy.data.materials):
     bpy.data.materials.remove(mat)
 scene = bpy.context.scene
 scene.render.engine = "CYCLES"
-scene.cycles.samples = 28
-scene.cycles.use_denoising = True
+scene.cycles.samples = 48
+# Ubuntu's Blender build has no OpenImageDenoiser. Avoid a hard failure.
+scene.cycles.use_denoising = False
+scene.cycles.use_adaptive_sampling = True
+scene.cycles.adaptive_threshold = .045
 scene.cycles.max_bounces = 6
 scene.cycles.transparent_max_bounces = 4
 scene.render.image_settings.file_format = "JPEG"
@@ -255,10 +261,129 @@ def render(name,location,target,dimensions,shift=0,lens=38):
     print("Rendering",name,flush=True)
     bpy.ops.render.render(write_still=True)
 
-render("hero",(15,-27,8.6),(0,-.8,6.3),(1600,1000),-.16,38)
-render("architecture",(13,-19,9.5),(0,0,7.3),(1000,1250),0,48)
-sky.sun_elevation=math.radians(2);bg.inputs["Strength"].default_value=.20
-sun.energy=.9
-warm.node_tree.nodes.get("Principled BSDF").inputs["Emission Strength"].default_value=1.35
-render("garden",(4,22,3.6),(0,1.5,5.3),(1000,1250),0,35)
+def illumination(night=False):
+    sky.sun_elevation=math.radians(2 if night else 7)
+    bg.inputs["Strength"].default_value=.13 if night else .45
+    sun.energy=.20 if night else 2.3
+    fill.energy=420 if night else 1050
+    warm.node_tree.nodes.get("Principled BSDF").inputs["Emission Strength"].default_value=1.55 if night else .36
+
+def arc(i,n,r,center=(0,0),height=7.8,offset=.38):
+    a=offset+math.tau*i/n
+    return (center[0]+r*math.sin(a),center[1]-r*math.cos(a),height)
+
+# A separate original cutaway scene for each apartment; dimensions are conceptual.
+exterior=set(scene.objects)
+interior=[]
+def apartment(kind):
+    for o in interior: bpy.data.objects.remove(o,do_unlink=True)
+    interior.clear()
+    for o in exterior:
+        if o.type=="MESH" or (o.type=="LIGHT" and o not in [sunobj,fillobj]):
+            o.hide_render=True
+    before=set(scene.objects)
+    w,d=[(7.2,6.3),(9.0,7.4),(11.2,8.5)][kind-1]
+    n=kind
+    oak=material("Oak "+str(kind),(.36,.21,.115),0,.58,texture=True)
+    cream=material("Ivory "+str(kind),(.66,.56,.42),0,.72,texture=True)
+    walnut=material("Walnut "+str(kind),(.17,.085,.036),0,.47,texture=True)
+    textile=material("Linen "+str(kind),(.48,.47,.37),0,.86,texture=True)
+    green=material("Olive upholstery "+str(kind),(.24,.28,.17),0,.8,texture=True)
+    marble=material("Light stone "+str(kind),(.58,.52,.43),0,.26,texture=True)
+    box("Apartment floor",(0,0,-.13),(w,d,.25),oak,.05)
+    def wall(name,x,y,ww,dd):
+        box(name,(x,y,.74),(ww,dd,1.48),cream,.025)
+    wall("Back wall",0,d/2,w,.14);wall("Left wall",-w/2,0,.14,d);wall("Right wall",w/2,0,.14,d)
+    roomw=(w-1.65)/n
+    for j in range(n):
+        x=-w/2+roomw*(j+.5)
+        y=d/2-1.18
+        bw=min(1.48,roomw-.35)
+        box("Bed frame",(x,y,.18),(bw,1.94,.35),walnut,.06)
+        box("Mattress",(x,y,.42),(bw-.05,1.86,.18),cream,.08)
+        box("Duvet",(x,y-.25,.54),(bw-.10,1.20,.085),textile,.05)
+        for dx in [-.23,.23]:box("Pillow",(x+dx*bw,y+.63,.56),(bw*.39,.43,.12),cream,.09)
+        box("Headboard",(x,y+.94,.49),(bw,.12,.77),walnut,.04)
+        if j>0:wall("Room divider",-w/2+j*roomw,d/2-d*.23,.12,d*.46)
+        wall("Room front",x-roomw*.16,d/2-d*.47,roomw*.64,.12)
+    bx=w/2-.81
+    wall("Bath divider",bx-.81,d/2-d*.23,.12,d*.46)
+    box("Bath tile",(bx,d/2-d*.23,.013),(1.45,d*.44,.035),marble)
+    box("Bathtub",(bx+.25,d/2-1.05,.28),(.73,1.56,.54),cream,.16)
+    box("Bath inner",(bx+.25,d/2-1.05,.54),(.52,1.30,.04),glass2,.10)
+    lx=-w*.21;ly=-d*.28
+    cylinder("Round living rug",(lx,ly,.025),1.27,.025,marble)
+    for j in range(10):
+        a=math.pi*.15+j*math.pi*1.45/9
+        x=lx+math.cos(a)*1.22;y=ly+math.sin(a)*1.22
+        seat=box("Curved lounge seat",(x,y,.22),(.53,.64,.36),green,.13);seat.rotation_euler.z=a+math.pi/2
+        back=box("Curved lounge back",(lx+math.cos(a)*1.49,ly+math.sin(a)*1.49,.47),(.57,.20,.42),green,.09);back.rotation_euler.z=a+math.pi/2
+    cylinder("Round coffee table",(lx,ly,.36),.45,.10,walnut)
+    cylinder("Coffee table leg",(lx,ly,.18),.12,.30,bronze)
+    kx=w/2-.53
+    box("Kitchen cabinet",(kx,-d*.25,.44),(.85,2.6,.88),walnut,.04)
+    box("Stone kitchen counter",(kx,-d*.25,.93),(.93,2.64,.10),marble,.03)
+    box("Cooktop",(kx,-d*.25-.48,1.0),(.59,.50,.028),glass2,.03)
+    tx=w*.16;ty=-d*.28
+    box("Dining table",(tx,ty,.75),(1.1,.84,.09),walnut,.07)
+    for dy in [-.65,.65]:box("Dining chair",(tx,ty+dy,.43),(.44,.43,.16),textile,.08)
+    for x in [-w/2+.5,w/2-.5]:
+        cylinder("Terrace planter",(x,-d/2+.3,.16),.25,.30,stone)
+        crown((x,-d/2+.3,.46),(.27,.27,.39),leaf_b)
+    for i in range(math.ceil(w)):
+        box("Glass railing post",(-w/2+.3+i,-d/2,.24),(.045,.05,.45),bronze)
+    box("Terrace top rail",(0,-d/2,.48),(w,.045,.05),bright)
+    if kind==3:
+        cylinder("Spa bath",(w*.24,d*.12,.30),.56,.51,cream)
+        cylinder("Spa water",(w*.24,d*.12,.57),.44,.025,water)
+    # Neutral studio base under the open-top home.
+    box("Studio floor",(0,0,-.38),(75,75,.2),dark)
+    interior.extend(set(scene.objects)-before)
+
+def restore_exterior():
+    for o in interior: bpy.data.objects.remove(o,do_unlink=True)
+    interior.clear()
+    for o in exterior: o.hide_render=False
+
+if args.mode=="stills":
+    illumination(False)
+    render("hero",(15,-27,8.6),(0,-.8,6.3),(1600,1000),-.16,38)
+    render("architecture",(13,-19,9.5),(0,0,7.3),(1000,1250),0,48)
+    render("garden",(4,22,3.6),(0,1.5,5.3),(1000,1250),0,35)
+    illumination(True)
+    render("night",(15,-27,8.6),(0,-.8,6.3),(1600,1000),-.16,38)
+    render("hall",(1,16,2.1),(0,1,2.8),(1400,900),0,32)
+    for k in range(1,4):
+        apartment(k)
+        illumination(False)
+        render("plan-"+str(k),(0,-.01,15),(0,0,0),(1000,1000),0,43)
+    restore_exterior()
+else:
+    # 110 distinct camera positions, each in golden hour and night.
+    # 36 tower + 24 garden + 36 home + 14 walk = 110 positions.
+    tasks=[]
+    for i in range(36):
+        tasks.append(("tower",i,arc(i,36,27,height=8.3),(0,0,6.2),0,38))
+    for i in range(24):
+        a=-.65+1.3*i/23
+        tasks.append(("garden",i,(math.sin(a)*20,math.cos(a)*20,4.6),(0,7.0,4.3),0,37))
+    for k in range(1,4):
+        for i in range(12):
+            tasks.append(("home-"+str(k),i,arc(i,12,11.5,height=10.0),(0,0,.1),k,42))
+    for i in range(14):
+        tasks.append(("walk",i,(1.1,22-15*i/13,1.95),(0,0,2.3),0,32))
+    assert len(tasks)==110
+    scene.cycles.samples=24
+    scene.cycles.adaptive_threshold=.065
+    current=0
+    for index,(group,i,loc,look,kind,lens) in enumerate(tasks):
+        if index % args.shards != args.shard: continue
+        if kind!=current:
+            if kind: apartment(kind)
+            else: restore_exterior()
+            current=kind
+        for night in [False,True]:
+            illumination(night)
+            render(group+"-"+("night" if night else "gold")+"-"+f"{i:02d}",loc,look,(960,600),0,lens)
+    restore_exterior()
 print("Generated original KHAN architecture renders:", out, flush=True)
