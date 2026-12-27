@@ -5,6 +5,10 @@ test('catalogue, filters, comparison, saved apartment, finance and demo inquiry'
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await page.goto('/');
   await expect(page.locator('#catalog-count')).toContainText('36 байр');
+  await expect(page.locator('#hero-choose')).toBeVisible();
+  await expect(page.locator('#experience')).not.toHaveClass(/is-exploring/);
+  await page.locator('#hero-choose').click();
+  await expect(page.locator('#experience')).toHaveClass(/is-exploring/);
   await expect(page.locator('#floors button')).toHaveCount(12);
   await expect(page.locator('#catalog-grid .catalog-card')).toHaveCount(6);
   await page.locator('#filter-rooms').selectOption('2');
@@ -30,6 +34,7 @@ test('catalogue, filters, comparison, saved apartment, finance and demo inquiry'
   await expect(page.locator('#form-result')).toContainText('Демо бүртгэл');
   await expect(page.locator('#request-log')).toContainText('A-101');
   await page.reload();
+  await page.locator('#hero-choose').click();
   await expect(page.locator('#show-saved')).toContainText('(1)');
   await expect(page.locator('#request-log')).toContainText('A-101');
   expect(errors).toEqual([]);
@@ -40,6 +45,8 @@ test('3D viewer, day/night, interior and camera controls', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-render-ready','webgl',{timeout:30000});
   await expect(page.locator('#stage canvas')).toBeVisible();
+  await page.screenshot({path:'test-results/khan-cinematic-hero.png'});
+  await page.locator('#hero-choose').click();
   await page.locator('#camera-aerial').click();
   await page.locator('[data-light="100"]').click();
   await expect(page.locator('#light-value')).toHaveText('23:00');
@@ -64,6 +71,7 @@ test('mobile and WebGL/local library fallback',async({page})=>{
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-render-ready','fallback');
   await expect(page.locator('#fallback')).toBeVisible();
+  await page.locator('#hero-choose').click();
   await expect(page.locator('#interior')).toBeDisabled();
   await expect(page.locator('#catalog-count')).toContainText('36 байр');
   await page.locator('#filter-rooms').selectOption('3');
