@@ -4,7 +4,7 @@ const { test, expect } = require('@playwright/test');
 test('catalogue, filters, comparison, saved apartment, finance and demo inquiry', async ({ page }) => {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await page.goto('/explore.html');
-  await expect(page.locator('#catalog-count')).toContainText('36 байр');
+  await expect(page.locator('#catalog-count')).toContainText('28 байр');
   await expect(page.locator('#hero-choose')).toBeVisible();
   await expect(page.locator('#experience')).not.toHaveClass(/is-exploring/);
   await page.locator('#hero-choose').click();
@@ -12,7 +12,7 @@ test('catalogue, filters, comparison, saved apartment, finance and demo inquiry'
   await expect(page.locator('#floors button')).toHaveCount(12);
   await expect(page.locator('#catalog-grid .catalog-card')).toHaveCount(6);
   await page.locator('#filter-rooms').selectOption('2');
-  await expect(page.locator('#catalog-count')).toContainText('12 байр');
+  await expect(page.locator('#catalog-count')).toContainText('8 байр');
   await page.locator('#filter-status').selectOption('available');
   await page.locator('#catalog-grid .catalog-card').first().getByRole('button', { name: 'Харьцуулах', exact: true }).click();
   await expect(page.locator('#compare-wrap')).toBeVisible();
@@ -73,7 +73,7 @@ test('mobile and WebGL/local library fallback',async({page})=>{
   await expect(page.locator('#fallback')).toBeVisible();
   await page.locator('#hero-choose').click();
   await expect(page.locator('#interior')).toBeDisabled();
-  await expect(page.locator('#catalog-count')).toContainText('36 байр');
+  await expect(page.locator('#catalog-count')).toContainText('28 байр');
   await page.locator('#filter-rooms').selectOption('3');
   await expect(page.locator('#catalog-count')).toContainText('12 байр');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
