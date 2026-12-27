@@ -1,0 +1,66 @@
+name: Recover and optimize production images
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/recover-media.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: khan-production-media
+  cancel-in-progress: false
+jobs:
+  recover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 52144691564
+          pattern: details-*
+          merge-multiple: true
+          path: /tmp/khan-recovered
+      - name: Restore verified original detail images
+        run: |
+          python3 - <<'PY'
+          import pathlib,shutil,json
+          src=pathlib.Path('/tmp/khan-recovered')
+          dst=pathlib.Path('dist/assets/renders')
+          names=[]
+          for k in (1,2,3):
+              rooms=['living','kitchen','primary']+(['second'] if k>=2 else [])+(['third'] if k>=3 else [])+['terrace','bath']+(['spa'] if k==3 else [])
+              for room in rooms:
+                  for light in ('gold','night'):
+                      for i in (0,1):
+                          names.append(f'room-{k}-{room}-{light}-{i}.jpg')
+          assert len(names)==76
+          names += ['material-'+k+'.jpg' for k in ('bronze','marble','limestone','wood')]
+          for name in names:
+              p=src/name
+              assert p.is_file() and p.stat().st_size>1024,name
+              with p.open('rb') as f: assert f.read(2)==b'\xff\xd8',name
+              shutil.copy2(p,dst/name)
+          (dst/'details.json').write_text(json.dumps({'roomFrames':76,'materials':4,'recoveredFromRun':52144691564},indent=2)+'\n')
+          print('Recovered',len(names),'verified detail images')
+          PY
+      - name: Install image conversion library
+        run: python3 -m pip install --disable-pip-version-check Pillow==11.3.0
+      - name: Produce lightweight WebP images
+        run: python3 tools/optimize_media.py
+      - name: Publish recovery with no unrelated asset overwrites
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist/assets/renders/room-*.jpg dist/assets/renders/material-*.jpg dist/assets/renders/details.json dist/assets/renders/*.webp dist/assets/renders/media-index.js dist/assets/renders/media-stats.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Restore 80 detail renders and publish optimized WebP media"
+          git pull --rebase origin main
+          git push origin HEAD:main
