@@ -1,0 +1,12 @@
+{
+  "name": "khan-residence-demo",
+  "version": "3.0.0",
+  "private": true,
+  "scripts": {
+    "test": "playwright test",
+    "start": "python3 -m http.server 8000 --directory dist"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.51.1"
+  }
+}
